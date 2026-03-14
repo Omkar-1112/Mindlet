@@ -4,6 +4,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from database.mongodb import connect_to_mongo, close_mongo_connection
 from routes.predict_distraction import router as predict_router
 from routes.analytics import router as analytics_router
+from routes.interventions import router as interventions_router
+from routes.auth import router as auth_router
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
@@ -30,8 +32,10 @@ async def shutdown_db_client():
     await close_mongo_connection()
     logger.info("Disconnected from MongoDB.")
 
+app.include_router(auth_router, prefix="/api/v1/auth", tags=["auth"])
 app.include_router(predict_router, prefix="/api/v1/predict", tags=["prediction"])
 app.include_router(analytics_router, prefix="/api/v1/analytics", tags=["analytics"])
+app.include_router(interventions_router, prefix="/api/v1/interventions", tags=["interventions"])
 
 @app.get("/")
 async def root():

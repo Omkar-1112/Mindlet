@@ -1,6 +1,7 @@
 import os
 from groq import Groq
 import json
+import random
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 
@@ -9,7 +10,15 @@ try:
 except Exception:
     client = None
 
-async def generate_intervention() -> dict:
+BACKGROUND_PROMPTS = [
+    "a logic puzzle or riddle",
+    "a computer science trivia question",
+    "a short coding debugging question (e.g. what is the output of this Python snippet?)",
+    "a general knowledge trivia question",
+    "a brief mindfulness or physical stretching task (with multiple choice options like 'A. Done', 'B. Skipped')"
+]
+
+async def generate_intervention(context: dict = None) -> dict:
     if not client:
         # Return fallback intervention if Groq is not configured
         return {
@@ -19,32 +28,78 @@ async def generate_intervention() -> dict:
             "correct_option": "A. HAVING"
         }
     
-    prompt = """
-    Generate a quick, engaging cognitive reset task for a software developer.
-    It should be a multiple-choice question about programming, logic, or computer science.
-    Output only valid JSON in this exact format, with NO OTHER TEXT.
-    {
+    challenge_type = random.choice(BACKGROUND_PROMPTS)
+    
+    # Provide context to the LLM if available
+    context_str = "No specific context available."
+    if context:
+        context_str = f"""
+        - Time: Hour {context.get('hour_of_day', 'N/A')}, Day {context.get('day_of_week', 'N/A')}
+        - Social Media Usage (last 5m): {context.get('social_usage_last_5min', 'N/A')} mins
+        - App Switch Rate: {context.get('app_switch_rate', 'N/A')}
+        - Focus Trend: {context.get('focus_trend', 'N/A')}
+        """
+    
+    prompt = f"""
+    You are an AI Focus Coach for a software developer.
+    The developer is currently showing signs of distraction based on this data:
+    {context_str}
+    
+    Generate a quick, engaging cognitive reset task tailored to this context to gently pull their focus back.
+    The challenge type should be: {challenge_type}.
+    
+    Output only valid JSON in this exact format, with NO OTHER TEXT. Do not add markdown formatting or backticks around the JSON.
+    {{
       "title": "Focus Reset Challenge",
       "question": "<the question text>",
       "options": ["A. <option 1>", "B. <option 2>", "C. <option 3>", "D. <option 4>"],
-      "correct_option": "<the exact string of the correct option>"
-    }
+      "correct_option": "<the exact string of the correct option exactly as it appears in the options array>"
+    }}
     """
     
     try:
         chat_completion = client.chat.completions.create(
             messages=[{"role": "user", "content": prompt}],
             model="llama3-8b-8192",
-            temperature=0.7,
+            temperature=0.8,
             response_format={"type": "json_object"}
         )
-        response_json = json.loads(chat_completion.choices[0].message.content)
+        content = chat_completion.choices[0].message.content.strip()
+        response_json = json.loads(content)
         return response_json
     except Exception as e:
         print(f"Error calling Groq API: {e}")
         return {
             "title": "Breathing Reset",
             "question": "Take 3 deep breaths before returning to work.",
-            "options": ["A. Done", "B. Ignore"],
+            "options": ["A. Done", "B. Ignore", "C. Maybe later", "D. Need more time"],
             "correct_option": "A. Done"
         }
+
+async def generate_weekly_insights(analytics_data: dict) -> dict:
+    if not client:
+        return {"insight": "Your focus is steady. Keep up the good work and remember to take short breaks!"}
+
+    prompt = f"""
+    You are an AI Focus Coach for a software developer. Analyze their recent productivity data and provide a SINGLE, short, highly actionable insight (max 2 sentences).
+    No formatting, no conversational filler, just the insight string.
+
+    Data:
+    {json.dumps(analytics_data, indent=2)}
+    """
+
+    try:
+        chat_completion = client.chat.completions.create(
+            messages=[{"role": "user", "content": prompt}],
+            model="llama3-8b-8192",
+            temperature=0.7,
+            max_tokens=100
+        )
+        content = chat_completion.choices[0].message.content.strip()
+        # Remove quotes if the LLM wrapped the response
+        if content.startswith('"') and content.endswith('"'):
+             content = content[1:-1]
+        return {"insight": content}
+    except Exception as e:
+        print(f"Error calling Groq API for insights: {e}")
+        return {"insight": "Maintain steady deep work blocks and minimize context switching today."}

@@ -3,6 +3,7 @@ from schemas.feature_packet import FeaturePacket, PredictionResponse
 from ml_engine.predictor import get_predictor, DistractionPredictor
 from llm.groq_client import generate_intervention
 from database.mongodb import get_database
+from security import get_current_user
 from datetime import datetime
 
 router = APIRouter()
@@ -31,7 +32,9 @@ async def save_prediction_and_intervention(db, packet: FeaturePacket, prediction
 async def predict_distraction(packet: FeaturePacket, 
                               background_tasks: BackgroundTasks,
                               predictor: DistractionPredictor = Depends(get_predictor),
-                              db = Depends(get_database)):
+                              db = Depends(get_database),
+                              current_user: str = Depends(get_current_user)):
+    print(f"Incoming FeaturePacket: {packet.model_dump()}")
     
     # Ensure MongoDB is connected
     if db is None:

@@ -4,7 +4,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-MONGO_URL = os.getenv("MONGO_URL", "mongodb://localhost:27017")
+MONGO_URL = os.getenv("MONGODB_URL", os.getenv("MONGO_URL", "mongodb://localhost:27017"))
 DATABASE_NAME = os.getenv("MONGO_DB", "mindlet_db")
 
 class MongoDB:
@@ -13,9 +13,21 @@ class MongoDB:
 
 db_config = MongoDB()
 
+import urllib.parse
+
 async def connect_to_mongo():
     try:
-        db_config.client = AsyncIOMotorClient(MONGO_URL)
+        # Check if URL needs escaping (rough heuristic for unescaped passwords with @)
+        parsed_url = urllib.parse.urlparse(MONGO_URL)
+        if parsed_url.password and '@' in parsed_url.password:
+            safe_password = urllib.parse.quote_plus(parsed_url.password)
+            netloc = parsed_url.netloc.replace(f":{parsed_url.password}@", f":{safe_password}@")
+            safe_url = urllib.parse.urlunparse(parsed_url._replace(netloc=netloc))
+            client_url = safe_url
+        else:
+            client_url = MONGO_URL
+            
+        db_config.client = AsyncIOMotorClient(client_url)
         db_config.db = db_config.client[DATABASE_NAME]
     except Exception as e:
         print(f"Error connecting to MongoDB: {e}")

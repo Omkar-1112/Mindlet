@@ -18,7 +18,7 @@ BACKGROUND_PROMPTS = [
     "a brief mindfulness or physical stretching task (with multiple choice options like 'A. Done', 'B. Skipped')"
 ]
 
-async def generate_intervention(context: dict = None) -> dict:
+async def generate_intervention(context: dict = None, user_profile: dict = None) -> dict:
     if not client:
         # Return fallback intervention if Groq is not configured
         return {
@@ -30,27 +30,45 @@ async def generate_intervention(context: dict = None) -> dict:
     
     challenge_type = random.choice(BACKGROUND_PROMPTS)
     
-    # Provide context to the LLM if available
-    context_str = "No specific context available."
+    # Behavior Context
+    behavior_str = "No specific behavioral data."
     if context:
-        context_str = f"""
+        behavior_str = f"""
         - Time: Hour {context.get('hour_of_day', 'N/A')}, Day {context.get('day_of_week', 'N/A')}
         - Social Media Usage (last 5m): {context.get('social_usage_last_5min', 'N/A')} mins
         - App Switch Rate: {context.get('app_switch_rate', 'N/A')}
         - Focus Trend: {context.get('focus_trend', 'N/A')}
         """
     
+    # User Profile (Personalization)
+    profile_str = "No specific user profile available."
+    if user_profile:
+        profile_str = f"""
+        - Role: {user_profile.get('role', 'N/A')}
+        - Goal: {user_profile.get('goal', 'N/A')}
+        - Skills: {', '.join(user_profile.get('skills', [])) if user_profile.get('skills') else 'N/A'}
+        - Task Preference: {user_profile.get('task_preference', 'N/A')}
+        - Preferred Duration: {user_profile.get('task_duration', 'N/A')}
+        """
+
     prompt = f"""
     You are an AI Focus Coach for a software developer.
-    The developer is currently showing signs of distraction based on this data:
-    {context_str}
+    The developer is currently showing signs of distraction.
     
-    Generate a quick, engaging cognitive reset task tailored to this context to gently pull their focus back.
+    USER BEHAVIOR DATA:
+    {behavior_str}
+    
+    USER PROFILE & PREFERENCES:
+    {profile_str}
+    
+    Generate a quick, engaging cognitive reset task tailored to their skills and goals to gently pull their focus back.
+    If they have specific skills (like SQL, Python, etc.), try to make the challenge relevant to those.
+    
     The challenge type should be: {challenge_type}.
     
     Output only valid JSON in this exact format, with NO OTHER TEXT. Do not add markdown formatting or backticks around the JSON.
     {{
-      "title": "Focus Reset Challenge",
+      "title": "Personalized Focus Reset",
       "question": "<the question text>",
       "options": ["A. <option 1>", "B. <option 2>", "C. <option 3>", "D. <option 4>"],
       "correct_option": "<the exact string of the correct option exactly as it appears in the options array>"

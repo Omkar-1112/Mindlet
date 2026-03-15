@@ -59,8 +59,10 @@ async def predict_distraction(packet: FeaturePacket,
     intervention_data = None
     
     # If distracted, trigger intervention
-    if prediction == 1 or probability > 0.6: 
-        intervention_data = await generate_intervention()
+    if prediction == 1 or probability > 0.6:
+        # Fetch user profile for personalization
+        user_profile = await db["users"].find_one({"user_id": current_user})
+        intervention_data = await generate_intervention(packet.model_dump(), user_profile)
         
     # Run DB insert in background to avoid blocking response
     background_tasks.add_task(save_prediction_and_intervention, db, packet, prediction, intervention_data)

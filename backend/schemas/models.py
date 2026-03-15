@@ -4,8 +4,21 @@ from datetime import datetime
 
 class UserBase(BaseModel):
     user_id: str
-    profile: Optional[str] = None
+    onboarding_completed: bool = False
+    
+    # Profiling Fields
+    role: Optional[str] = None
     goal: Optional[str] = None
+    skills: Optional[List[str]] = None
+    productive_time: Optional[str] = None
+    focus_hours: Optional[str] = None
+    distraction_apps: Optional[List[str]] = None
+    phone_check_frequency: Optional[str] = None
+    distraction_triggers: Optional[List[str]] = None
+    task_preference: Optional[str] = None
+    task_duration: Optional[str] = None
+    motivation_style: Optional[str] = None
+    
     level: int = 1
     xp: int = 0
     streak: int = 0

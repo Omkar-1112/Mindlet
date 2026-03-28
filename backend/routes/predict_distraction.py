@@ -34,7 +34,9 @@ async def predict_distraction(packet: FeaturePacket,
                               predictor: DistractionPredictor = Depends(get_predictor),
                               db = Depends(get_database),
                               current_user: str = Depends(get_current_user)):
-    print(f"Incoming FeaturePacket: {packet.model_dump()}")
+    # Enhanced logging for debug
+    print(f"DEBUG: Monitoring request from {current_user} at {packet.timestamp}")
+    print(f"DEBUG: Social Usage: {packet.social_usage_last_5min}m, App Shifts: {packet.app_switch_rate}")
     
     # Ensure MongoDB is connected
     if db is None:

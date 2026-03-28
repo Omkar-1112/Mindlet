@@ -6,6 +6,10 @@ from security import get_password_hash, verify_password, create_access_token, ge
 from datetime import timedelta
 from typing import Dict, Any
 
+from routes.onboarding_data import BASE_QUESTIONS, ROLE_SPECIFIC_QUESTIONS
+from llm.groq_client import generate_onboarding_questions
+from utils.onboarding_helper import generate_user_context
+
 router = APIRouter()
 
 @router.post("/register", response_model=dict)
@@ -55,20 +59,40 @@ async def login(form_data: OAuth2PasswordRequestForm = Depends(), db=Depends(get
         "onboarding_completed": user.get("onboarding_completed", False)
     }
 
+@router.post("/generate-survey")
+async def generate_survey(role_data: Dict[str, str], current_user: str = Depends(get_current_user)):
+    role = role_data.get("role")
+    if not role:
+        raise HTTPException(status_code=400, detail="Role is required")
+    
+    questions = BASE_QUESTIONS.copy()
+    
+    if role in ROLE_SPECIFIC_QUESTIONS:
+        questions.extend(ROLE_SPECIFIC_QUESTIONS[role])
+    elif role == "Other" or role not in ROLE_SPECIFIC_QUESTIONS:
+        # If it's "Other", they should have provided a custom role name in a follow up or we use 'Other'
+        # The frontend might send { "role": "Other", "custom_role": "Baker" }
+        custom_role = role_data.get("custom_role", role)
+        dynamic_questions = await generate_onboarding_questions(custom_role)
+        questions.extend(dynamic_questions)
+        
+    return {"questions": questions}
+
 @router.post("/complete-onboarding")
 async def complete_onboarding(onboarding_data: Dict[str, Any], current_user: str = Depends(get_current_user), db = Depends(get_database)):
     if db is None:
         raise HTTPException(status_code=500, detail="Database connection not ready")
     
-    # Filter only the profiling fields
-    profiling_fields = [
-        "role", "goal", "skills", "productive_time", "focus_hours",
-        "distraction_apps", "phone_check_frequency", "distraction_triggers",
-        "task_preference", "task_duration", "motivation_style"
-    ]
+    # Save raw responses and generate context
+    user_context = generate_user_context(onboarding_data)
     
-    update_data = {k: v for k, v in onboarding_data.items() if k in profiling_fields}
-    update_data["onboarding_completed"] = True
+    update_data = {
+        "onboarding_responses": onboarding_data,
+        "user_context": user_context,
+        "onboarding_completed": True,
+        "role": user_context["role"], # Ensure top level role is updated
+        "goal": user_context["goal"]   # Ensure top level goal is updated
+    }
     
     result = await db["users"].update_one(
         {"user_id": current_user},
